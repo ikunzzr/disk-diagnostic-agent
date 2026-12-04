@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C 盘体检报告 · 磁盘空间诊断</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+:root{
+  --paper:#F4F2EE;
+  --card:#FFFFFF;
+  --ink:#111417;
+  --ink-2:#5A6169;
+  --ink-3:#8E959C;
+  --line:#E5E2DC;
+  --line-2:#D6D2CA;
+  --accent:#A8451F;
+  --accent-ink:#7E3212;
+  --accent-soft:#F6EAE4;
+  --safe:#1B6E58;
+  --safe-ink:#124A3C;
+  --safe-soft:#E9F1ED;
+  --r-lg:18px;
+  --r-md:12px;
+  --mono:"JetBrains Mono","Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --shadow:0 1px 1px rgba(17,20,23,.03),0 14px 34px -22px rgba(17,20,23,.20);
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px;line-height:1.65;color:var(--ink);
+  background:linear-gradient(180deg,#FBFAF7 0,var(--paper) 420px);
+  -webkit-font-smoothing:antialiased;
+  text-wrap:pretty;
+}
+h1,h2,h3,h4,p,ul{margin:0}
+ul{padding:0;list-style:none}
+button{font-family:inherit}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+
+.page{max-width:1320px;margin:0 auto;padding:0 32px 104px}
+
+/* ────────────────────────── masthead ────────────────────────── */
+.masthead{padding:44px 0 30px;border-bottom:1px solid var(--line)}
+.masthead__meta{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--ink-3);box-shadow:0 0 0 3px rgba(17,20,23,.05);flex:none}
+.dot--live{background:var(--accent);box-shadow:0 0 0 3px rgba(168,69,31,.14);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+.masthead__meta .spacer{flex:1;min-width:8px}
+.masthead__body{display:flex;align-items:flex-end;justify-content:space-between;gap:44px;margin-top:22px;flex-wrap:wrap}
+h1{font-size:clamp(34px,4.4vw,58px);line-height:1.03;letter-spacing:-.035em;font-weight:700}
+.lede{margin-top:16px;max-width:58ch;font-size:14.5px;line-height:1.75;color:var(--ink-2)}
+.actions{display:flex;align-items:center;gap:16px;padding-bottom:6px}
+
+/* ────────────────────────── buttons ────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  height:48px;padding:0 26px;border-radius:999px;border:1px solid var(--ink);
+  background:var(--ink);color:#fff;font-size:14px;font-weight:600;letter-spacing:.02em;
+  cursor:pointer;transition:transform .2s var(--ease),background .2s,border-color .2s,box-shadow .2s,opacity .2s;
+}
+.btn:hover{background:#000;transform:translateY(-1px);box-shadow:0 10px 22px -12px rgba(17,20,23,.65)}
+.btn:active{transform:translateY(0)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.btn:disabled{background:var(--line-2);border-color:var(--line-2);color:#fff;cursor:not-allowed;transform:none;box-shadow:none}
+.btn--ghost{background:transparent;color:var(--ink);border-color:var(--line-2)}
+.btn--ghost:hover{background:#fff;border-color:var(--ink);transform:translateY(-1px);box-shadow:0 10px 22px -16px rgba(17,20,23,.4)}
+.btn--sm{height:34px;padding:0 15px;font-size:12px;font-weight:500;border-radius:999px}
+.status{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--ink-3)}
+
+/* ────────────────────────── drive picker ────────────────────────── */
+.picker{position:relative;display:inline-flex;align-items:center}
+.picker__select{
+  appearance:none;-webkit-appearance:none;
+  height:48px;min-width:240px;max-width:360px;padding:0 44px 0 20px;
+  border:1px solid var(--line-2);border-radius:999px;background:var(--card);color:var(--ink);
+  font-family:var(--mono);font-size:12.5px;letter-spacing:.01em;cursor:pointer;
+  text-overflow:ellipsis;white-space:nowrap;
+  transition:border-color .2s var(--ease),box-shadow .2s var(--ease),background .2s;
+}
+.picker__select:hover:not(:disabled){border-color:var(--ink);box-shadow:0 10px 22px -18px rgba(17,20,23,.5)}
+.picker__select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.picker__select:disabled{color:var(--ink-3);background:#F7F5F1;cursor:not-allowed}
+.picker__caret{
+  position:absolute;right:20px;top:50%;width:7px;height:7px;margin-top:-5px;
+  border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);
+  transform:rotate(45deg);pointer-events:none;transition:border-color .2s var(--ease);
+}
+.picker:hover .picker__caret{border-color:var(--ink)}
+.picker__select:disabled + .picker__caret{border-color:var(--line-2)}
+
+/* ────────────────────────── sections ────────────────────────── */
+.section-head{display:flex;align-items:center;gap:16px;margin:46px 0 18px}
+.eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);white-space:nowrap}
+.section-head h2{font-size:19px;font-weight:650;letter-spacing:-.012em;white-space:nowrap}
+.section-head .rule{flex:1;height:1px;background:var(--line)}
+.section-head .meta{font-family:var(--mono);font-size:11px;color:var(--ink-3);letter-spacing:.08em;white-space:nowrap}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow)}
+.panel{padding:26px 28px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.panel-head h3{font-size:14.5px;font-weight:600;letter-spacing:-.005em}
+.hint{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+.hidden{display:none !important}
+
+/* ────────────────────────── empty state ────────────────────────── */
+.empty{padding:56px 40px 44px;text-align:center}
+.empty__eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
+.empty h2{margin-top:14px;font-size:26px;font-weight:650;letter-spacing:-.02em}
+.empty p{margin:14px auto 0;max-width:52ch;font-size:14px;line-height:1.8;color:var(--ink-2)}
+.empty .btn{margin-top:28px}
+.empty__facts{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:40px 0 0;
+  background:var(--line);border-top:1px solid var(--line);
+}
+.empty__facts li{background:var(--card);padding:20px 12px 4px;text-align:left}
+.empty__facts b{display:block;font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:.1em;font-weight:500}
+.empty__facts span{display:block;margin-top:6px;font-size:13px;color:var(--ink-2)}
+
+/* ────────────────────────── progress ────────────────────────── */
+.progress-card{padding:24px 28px 26px}
+.progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:16px}
+.progress-head h3{font-size:14.5px;font-weight:600}
+.rail{position:relative;height:3px;border-radius:99px;background:#EFECE6;overflow:hidden}
+.rail__fill{position:absolute;top:0;bottom:0;width:34%;border-radius:99px;
+  background:linear-gradient(90deg,rgba(168,69,31,0),var(--accent));animation:sweep 1.7s var(--ease) infinite}
+@keyframes sweep{0%{transform:translateX(-105%)}100%{transform:translateX(310%)}}
+.log{margin-top:18px;display:grid;gap:7px;max-height:168px;overflow:auto;
+  font-family:var(--mono);font-size:12.5px;line-height:1.5;color:var(--ink-3)}
+.log div{position:relative;padding-left:16px}
+.log div::before{content:"";position:absolute;left:0;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--line-2)}
+.log div:last-child{color:var(--ink)}
+.log div:last-child::before{background:var(--accent)}
+
+/* ────────────────────────── hero: gauge + meters ────────────────────────── */
+.hero{display:grid;grid-template-columns:320px 1fr;gap:48px;padding:34px 34px 0;align-items:center}
+.gauge{position:relative;display:grid;place-items:center}
+.gauge__chart{width:100%;height:300px}
+.gauge__center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.gauge__center b{font-family:var(--mono);font-weight:500;font-size:46px;line-height:1;letter-spacing:-.045em}
+.gauge__center b i{font-style:normal;font-size:17px;color:var(--ink-3);margin-left:3px;letter-spacing:0}
+.gauge__center .gauge__cap{display:block;margin-top:10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;color:var(--ink-3)}
+.gauge__legend{display:flex;justify-content:center;gap:18px;margin-top:6px;font-size:12px;color:var(--ink-2)}
+.gauge__legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:6px;vertical-align:1px}
+
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:26px 44px}
+.meter__row{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+.meter__label{font-size:13px;color:var(--ink-2)}
+.meter__value{font-family:var(--mono);font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.meter__value small{font-size:10.5px;color:var(--ink-3);margin-left:4px;letter-spacing:.06em}
+.track{height:5px;border-radius:99px;background:#F0EDE7;overflow:hidden;margin-top:11px}
+.track__fill{height:100%;border-radius:99px;width:0;transition:width 1s var(--ease)}
+
+.callout{
+  grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  margin:6px -34px 0;padding:20px 34px;border-top:1px solid var(--line);
+  background:linear-gradient(180deg,#FDFBF9,#FBFAF7);border-radius:0 0 var(--r-lg) var(--r-lg);
+}
+.callout__label{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3)}
+.callout__value{margin-top:6px;font-family:var(--mono);font-size:26px;letter-spacing:-.03em;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.callout__value small{font-size:12px;color:var(--ink-3);margin-left:4px;letter-spacing:.06em}
+.callout__note{font-size:13px;color:var(--ink-2);text-align:right;line-height:1.6}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;
+  background:var(--safe-soft);color:var(--safe-ink);font-size:11.5px;font-weight:500}
+.pill::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--safe)}
+
+/* ────────────────────────── charts ────────────────────────── */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.chart{width:100%}
+.chart--treemap{height:440px}
+/* ── treemap driller：面包屑 + 加载遮罩 ── */
+.tm-bar{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:-2px 0 14px;min-height:28px}
+.crumbs{display:flex;align-items:center;gap:2px;flex-wrap:wrap;min-width:0;font-family:var(--mono)}
+.crumb{
+  appearance:none;-webkit-appearance:none;border:0;background:transparent;
+  max-width:240px;padding:4px 8px;border-radius:6px;cursor:pointer;
+  font-family:inherit;font-size:12px;letter-spacing:.01em;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s var(--ease),color .16s var(--ease);
+}
+.crumb:hover{background:var(--accent-soft);color:var(--accent-ink)}
+.crumb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.crumb--on,.crumb--on:hover{background:#F2EFE9;color:var(--ink);font-weight:600;cursor:default}
+.crumb-sep{color:var(--ink-3);font-size:10px;user-select:none;flex:none}
+.tm-tip{font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--ink-3);text-align:right;transition:color .2s}
+.tm-tip--error{color:#9C3B22}
+.tm-wrap{position:relative}
+.tm-loading{
+  position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:12px;
+  background:rgba(252,251,249,.82);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  border-radius:var(--r-md);color:var(--ink-3);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+}
+.tm-spinner{width:26px;height:26px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--accent);animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.chart-empty{display:grid;place-items:center;min-height:150px;color:var(--ink-3);font-size:13px;
+  border:1px dashed var(--line-2);border-radius:var(--r-md);background:#FCFBF9}
+
+/* ────────────────────────── table ────────────────────────── */
+.table-wrap{overflow-x:auto;margin:0 -28px -26px;padding:0 28px}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}
+thead th{
+  padding:0 14px 12px;text-align:left;font-family:var(--mono);font-size:10.5px;font-weight:500;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line);white-space:nowrap;
+}
+tbody td{padding:16px 14px;border-bottom:1px solid #F1EFEA;vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr{transition:background .18s var(--ease)}
+tbody tr:hover{background:#FBFAF7}
+td.idx{width:44px;font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+.path__name{display:block;font-size:14px;font-weight:500;color:var(--ink)}
+.path__full{display:block;margin-top:2px;font-family:var(--mono);font-size:11.5px;color:var(--ink-3);
+  word-break:break-all;line-height:1.5}
+td.size{white-space:nowrap;width:150px}
+.size__val{font-family:var(--mono);font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.size__bar{height:4px;border-radius:99px;background:#F0EDE7;margin-top:8px;overflow:hidden}
+.size__bar i{display:block;height:100%;border-radius:99px;background:var(--safe);opacity:.85}
+td.state{width:110px}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;
+  background:var(--safe-soft);color:var(--safe-ink);font-size:11.5px;font-weight:500}
+.badge::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--safe)}
+.badge--warn{background:#FBF0E3;color:#8A531A}
+.badge--warn::before{background:#C07A22}
+.badge--danger{background:#F9E7E2;color:#9C3B22}
+.badge--danger::before{background:#B44A2C}
+.badge--unknown{background:#F2F0EB;color:var(--ink-2)}
+.badge--unknown::before{background:var(--ink-3)}
+.table-foot{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.table-foot .sum{font-size:13px;color:var(--ink-2)}
+.table-foot .sum b{font-family:var(--mono);font-size:17px;color:var(--accent-ink);font-weight:500;letter-spacing:-.02em}
+.table-foot .note{font-family:var(--mono);font-size:11px;color:var(--ink-3);letter-spacing:.04em}
+
+/* ────────────────────────── prose ────────────────────────── */
+.prose{margin-top:26px;padding-top:24px;border-top:1px solid var(--line);max-width:88ch}
+.prose .prose__h{font-size:13.5px;font-weight:650;letter-spacing:.01em;margin:22px 0 10px;color:var(--ink)}
+.prose .prose__h:first-child{margin-top:0}
+.prose p{font-size:14px;line-height:1.85;color:var(--ink-2);margin:8px 0}
+.prose__list{display:grid;gap:8px;margin:10px 0}
+.prose__list li{position:relative;padding-left:18px;font-size:14px;line-height:1.8;color:var(--ink-2)}
+.prose__list li::before{content:"";position:absolute;left:2px;top:.72em;width:5px;height:5px;border-radius:50%;background:var(--line-2)}
+.prose__list--num li{padding-left:26px}
+.prose__list--num li::before{display:none}
+.prose__num{position:absolute;left:0;top:0;font-family:var(--mono);font-size:11px;color:var(--accent)}
+.prose strong{color:var(--ink);font-weight:600}
+
+details.raw{margin-top:0;border-top:none;padding-top:0}
+details.raw summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:14px;
+  transition:opacity .18s var(--ease)}
+details.raw summary::-webkit-details-marker{display:none}
+details.raw summary:hover .filestate{color:var(--ink)}
+details.raw summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
+.filemark{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:10px;
+  background:var(--accent-soft);border:1px solid #EFDCD2;color:var(--accent-ink);
+  font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.08em}
+.filemeta{display:grid;gap:3px;min-width:0;flex:1}
+.filemeta b{font-size:14px;font-weight:600;color:var(--ink);letter-spacing:-.005em}
+.filemeta span{font-family:var(--mono);font-size:11px;color:var(--ink-3);letter-spacing:.04em}
+.filestate{display:inline-flex;align-items:center;gap:9px;flex:none;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);
+  transition:color .18s var(--ease)}
+.filestate::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .22s var(--ease)}
+details.raw[open] .filestate::after{transform:rotate(-135deg)}
+details.raw .raw__body{margin-top:22px;padding-top:20px;border-top:1px solid var(--line);
+  max-height:460px;overflow:auto;padding-right:10px}
+
+footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+
+/* ────────────────────────── responsive ────────────────────────── */
+@media (max-width:1080px){
+  .hero{grid-template-columns:1fr;gap:8px;padding-bottom:0}
+  .gauge{margin:0 auto;max-width:340px}
+  .grid-2{grid-template-columns:1fr}
+  .callout{margin:24px 0 0;padding:20px 0;border-radius:0}
+}
+@media (max-width:760px){
+  .page{padding:0 20px 72px}
+  .masthead{padding:32px 0 24px}
+  .masthead__body{gap:26px}
+  .actions{width:100%;justify-content:space-between;flex-wrap:wrap;gap:12px}
+  .picker{order:1;flex:1 1 100%}
+  .picker__select{width:100%;max-width:none;min-width:0}
+  .actions .btn{order:2}
+  .actions .status{order:3;width:100%}
+  .panel{padding:22px 20px}
+  .table-wrap{margin:0 -20px -22px;padding:0 20px}
+  .meters{grid-template-columns:1fr}
+  .empty{padding:40px 22px 34px}
+  .empty__facts{grid-template-columns:1fr 1fr}
+  .chart--treemap{height:340px}
+  .tm-bar{align-items:flex-start;gap:8px}
+  .tm-tip{width:100%;text-align:left}
+  .section-head h2{font-size:17px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+}
+@media print{
+  body{background:#fff}
+  .actions,.rail,.log,.btn{display:none !important}
+  .card{box-shadow:none;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<main class="page">
+
+  <!-- ══════════ masthead ══════════ -->
+  <header class="masthead">
+    <div class="masthead__meta">
+      <span class="dot" id="liveDot"></span>
+      <span>Disk Diagnostic / <b id="metaDrive">—</b></span>
+      <span class="spacer"></span>
+      <span id="stamp">未扫描</span>
+    </div>
+    <div class="masthead__body">
+      <div>
+        <h1 id="pageTitle">磁盘体检报告</h1>
+        <p class="lede" id="pageLede">选择要体检的磁盘，扫描容量分布与目录构成，标出可以安全释放的空间。报告只提供建议，不会删除任何文件。</p>
+      </div>
+      <div class="actions">
+        <div class="picker">
+          <select id="driveSelect" class="picker__select" aria-label="选择要扫描的磁盘" disabled>
+            <option value="">正在检测磁盘…</option>
+          </select>
+          <span class="picker__caret"></span>
+        </div>
+        <button id="scanBtn" class="btn" type="button" disabled>开始扫描</button>
+        <span id="statusText" class="status"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ══════════ empty ══════════ -->
+  <section class="card empty" id="emptyCard" style="margin-top:36px">
+    <div class="empty__eyebrow">No Data</div>
+    <h2>还没有体检数据</h2>
+    <p>点击开始扫描，通常需要 1–3 分钟。程序会依次读取磁盘容量、各顶级目录的占用、常见缓存目录，以及用户目录明细。</p>
+    <button class="btn" type="button" onclick="startScan()">开始扫描</button>
+    <ul class="empty__facts">
+      <li><b>01</b><span>容量与使用率</span></li>
+      <li><b>02</b><span>顶级目录占用</span></li>
+      <li><b>03</b><span>可清理缓存</span></li>
+      <li><b>04</b><span>目录构成明细</span></li>
+    </ul>
+  </section>
+
+  <!-- ══════════ progress ══════════ -->
+  <section class="card progress-card hidden" id="progressCard" style="margin-top:36px">
+    <div class="progress-head">
+      <h3>正在扫描磁盘</h3>
+      <span class="num hint" id="elapsed">00:00</span>
+    </div>
+    <div class="rail"><div class="rail__fill"></div></div>
+    <div class="log" id="progressLog"></div>
+  </section>
+
+  <!-- ══════════ 01 capacity ══════════ -->
+  <section id="overviewSection" class="hidden">
+    <div class="section-head">
+      <span class="eyebrow">01 / Capacity</span>
+      <h2>容量概览</h2>
+      <span class="rule"></span>
+      <span class="meta" id="ovMeta"></span>
+    </div>
+    <div class="card hero">
+      <div>
+        <div class="gauge">
+          <div id="gaugeChart" class="gauge__chart"></div>
+          <div class="gauge__center">
+            <b><span id="gaugePct">–</span><i>%</i></b>
+            <span class="gauge__cap">已使用</span>
+          </div>
+        </div>
+        <div class="gauge__legend">
+          <span><i style="background:#A8451F"></i>已使用</span>
+          <span><i style="background:#D9E2DC"></i>剩余</span>
+        </div>
+      </div>
+      <div class="meters" id="meters"></div>
+      <div class="callout">
+        <div>
+          <div class="callout__label">预计可释放</div>
+          <div class="callout__value" id="cleanTotal">–<small>GB</small></div>
+        </div>
+        <div class="callout__note" id="cleanNote">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 02 distribution ══════════ -->
+  <section id="spaceSection" class="hidden">
+    <div class="section-head">
+      <span class="eyebrow">02 / Distribution</span>
+      <h2>空间去向</h2>
+      <span class="rule"></span>
+      <span class="meta">单位 GB</span>
+    </div>
+    <div class="grid-2">
+      <div class="card panel">
+        <div class="panel-head">
+          <h3>顶级目录占用</h3>
+          <span class="hint" id="folderHint">—</span>
+        </div>
+        <div id="folderBarChart" class="chart"></div>
+      </div>
+      <div class="card panel">
+        <div class="panel-head">
+          <h3>可清理目标</h3>
+          <span class="hint" id="targetHint">—</span>
+        </div>
+        <div id="targetBarChart" class="chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 03 composition ══════════ -->
+  <section id="compositionSection" class="hidden">
+    <div class="section-head">
+      <span class="eyebrow">03 / Composition</span>
+      <h2>目录构成</h2>
+      <span class="rule"></span>
+      <span class="meta" id="tmMeta">面积 = 占用空间</span>
+    </div>
+    <div class="card panel">
+      <div class="tm-bar">
+        <nav class="crumbs" id="tmCrumbs" aria-label="当前目录"></nav>
+        <span class="tm-tip" id="tmTip">点击方块下钻 · 点上方路径返回</span>
+      </div>
+      <div class="tm-wrap" id="tmWrap">
+        <div id="treemapChart" class="chart chart--treemap"></div>
+        <div class="tm-loading hidden" id="tmLoading">
+          <span class="tm-spinner"></span>
+          <span>正在读取目录…</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 04 targets ══════════ -->
+  <section id="targetsSection" class="hidden">
+    <div class="section-head">
+      <span class="eyebrow">04 / Targets</span>
+      <h2>可清理目录</h2>
+      <span class="rule"></span>
+      <span class="meta" id="targetMeta"></span>
+    </div>
+    <div class="card panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>路径</th>
+              <th>大小</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="targetsTable"></tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <div class="sum">合计可清理 <b id="sumClean">–</b> <span id="sumCount"></span></div>
+        <div class="note">建议仅供参考 · 手动确认后再删除</div>
+      </div>
+      <div class="prose" id="adviceProse"></div>
+    </div>
+  </section>
+
+  <!-- ══════════ 05 report ══════════ -->
+  <section id="reportSection" class="hidden">
+    <div class="section-head">
+      <span class="eyebrow">05 / Report</span>
+      <h2>完整报告</h2>
+      <span class="rule"></span>
+      <button class="btn btn--ghost btn--sm" type="button" id="copyBtn">复制文本</button>
+    </div>
+    <div class="card panel">
+      <details class="raw raw--file" id="rawDetails">
+        <summary>
+          <span class="filemark">MD</span>
+          <span class="filemeta">
+            <b id="reportFileName">disk-report.md</b>
+            <span id="reportMeta">—</span>
+          </span>
+          <span class="filestate">展开</span>
+        </summary>
+        <div class="raw__body prose" id="reportProse"></div>
+      </details>
+    </div>
+  </section>
+
+  <footer>
+    <span id="footBrand">Disk Diagnostic</span>
+    <span id="footStamp">—</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (sel) { return document.querySelector(sel); };
+  var MONO = "Consolas, 'Cascadia Mono', monospace";
+  var INK = "#111417", INK2 = "#5A6169", INK3 = "#8E959C", LINE = "#E5E2DC";
+  var ACCENT = "#A8451F", SAFE = "#1B6E58";
+
+  var DRIVE_KEY = "disk-diagnostic.drive";
+  var state = {
+    running: false, pollTimer: null, tickTimer: null, startedAt: 0,
+    result: null, drives: [], drive: null
+  };
+  var STATUS_META = {
+    safe: { cls: "", text: "建议清理" },
+    confirm: { cls: " badge--warn", text: "需确认" },
+    dangerous: { cls: " badge--danger", text: "不能动" },
+    unknown: { cls: " badge--unknown", text: "待判断" }
+  };
+  var FOLDER_CHART_LIMIT = 12;   // 顶级目录条形图最多画多少项
+  var chartInstances = new Map();
+  var resizeObserver = new ResizeObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var chart = chartInstances.get(entry.target);
+      if (chart && !chart.isDisposed()) chart.resize();
+    });
+  });
+
+  /* ─────────────────── helpers ─────────────────── */
+  function fmtGB(value, digits) {
+    var n = Number(value) || 0;
+    if (typeof digits === "number") return n.toFixed(digits);
+    return n.toFixed(n >= 100 ? 1 : 2);
+  }
+  function fmtPct(value) {
+    var n = Number(value) || 0;
+    return n.toFixed(n >= 10 ? 1 : 2);
+  }
+  function stripDrive(path) {
+    return String(path || "").replace(/^[A-Za-z]:\\?/, "");
+  }
+  function baseName(path) {
+    var parts = String(path || "").split("\\").filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : String(path || "");
+  }
+  function tailPath(path, n) {
+    var parts = String(path || "").split("\\").filter(Boolean);
+    return parts.slice(-n).join("\\");
+  }
+  function escapeHtml(text) {
+    return String(text == null ? "" : text).replace(/[&<>"]/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch];
+    });
+  }
+  function lerpHex(from, to, t) {
+    var a = parseInt(from.slice(1), 16), b = parseInt(to.slice(1), 16);
+    var mix = function (shift) {
+      var x = (a >> shift) & 255, y = (b >> shift) & 255;
+      return Math.round(x + (y - x) * t);
+    };
+    return "rgb(" + mix(16) + "," + mix(8) + "," + mix(0) + ")";
+  }
+  function reveal(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.remove("hidden");
+  }
+  function hide(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.add("hidden");
+  }
+
+  /* ─────────────────── charts ─────────────────── */
+  function mountChart(el, option) {
+    if (!el) return null;
+    if (!window.echarts) {
+      el.innerHTML = '<div class="chart-empty">图表库未能加载，数据可在下方表格与报表中查看</div>';
+      return null;
+    }
+    var chart = echarts.init(el, null, { renderer: "canvas" });
+    chart.setOption(option);
+    chartInstances.set(el, chart);
+    resizeObserver.observe(el);
+    return chart;
+  }
+  function disposeCharts() {
+    chartInstances.forEach(function (chart, el) {
+      resizeObserver.unobserve(el);
+      chart.dispose();
+    });
+    chartInstances.clear();
+  }
+  function tooltipStyle() {
+    return {
+      backgroundColor: "rgba(17,20,23,.94)",
+      borderWidth: 0,
+      padding: [9, 12],
+      textStyle: { color: "#fff", fontSize: 12, fontFamily: MONO },
+      extraCssText: "border-radius:9px;box-shadow:0 10px 26px -12px rgba(0,0,0,.5);"
+    };
+  }
+
+  function gaugeOption(used, free) {
+    return {
+      tooltip: Object.assign({
+        trigger: "item",
+        formatter: function (p) { return p.name + "　" + fmtGB(p.value) + " GB（" + fmtPct(p.percent) + "%）"; }
+      }, tooltipStyle()),
+      series: [{
+        type: "pie",
+        radius: ["74%", "93%"],
+        center: ["50%", "50%"],
+        startAngle: 90,
+        avoidLabelOverlap: true,
+        silent: false,
+        itemStyle: { borderWidth: 0, borderRadius: 4 },
+        label: { show: false },
+        labelLine: { show: false },
+        emphasis: { scale: false, itemStyle: { shadowBlur: 0 } },
+        data: [
+          { value: used, name: "已使用", itemStyle: { color: ACCENT } },
+          { value: free, name: "剩余", itemStyle: { color: "#D9E2DC" } }
+        ]
+      }]
+    };
+  }
+
+  function horizontalBarOption(items, opts) {
+    var n = items.length;
+    var values = items.map(function (it) { return Number(it.value) || 0; });
+    var max = Math.max.apply(null, values.concat([0.1]));
+    var colors = items.map(function (_, i) {
+      var t = n > 1 ? i / (n - 1) : 1;
+      return lerpHex(opts.from, opts.to, t);
+    });
+    return {
+      tooltip: Object.assign({
+        trigger: "axis",
+        axisPointer: { type: "shadow", shadowStyle: { color: "rgba(17,20,23,.04)" } },
+        formatter: function (params) {
+          var p = params[0];
+          return '<span style="font-family:' + MONO + '">' + escapeHtml(p.name) + "</span><br/>" +
+            fmtGB(p.value) + " GB · 占 " + opts.totalLabel + " " + fmtPct(p.value / opts.total * 100) + "%";
+        }
+      }, tooltipStyle()),
+      grid: { left: 4, right: 52, top: 4, bottom: 22, containLabel: true },
+      xAxis: {
+        type: "value",
+        max: max * 1.22,
+        splitLine: { lineStyle: { color: "rgba(17,20,23,.055)", type: "dashed" } },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: INK3, fontSize: 10, fontFamily: MONO, margin: 10 }
+      },
+      yAxis: {
+        type: "category",
+        data: items.map(function (it) { return it.name; }),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: INK, fontSize: 12, margin: 12, width: 124, overflow: "truncate" }
+      },
+      series: [{
+        type: "bar",
+        barWidth: 13,
+        data: values.map(function (v, i) {
+          return { value: v, itemStyle: { color: colors[i], borderRadius: [0, 3, 3, 0] } };
+        }),
+        label: {
+          show: true,
+          position: "right",
+          distance: 8,
+          color: INK2,
+          fontSize: 11,
+          fontFamily: MONO,
+          formatter: function (p) { return fmtGB(p.value); }
+        },
+        animationDuration: 700,
+        animationEasing: "cubicOut"
+      }]
+    };
+  }
+
+  /* ─────────────────── treemap driller ─────────────────── */
+  /* 目录浏览器：stack 是从盘符到当前目录的路径栈，cache 让「返回上一级」零请求。
+     数据来自 /api/browse，一次只有一层，面积 = 该子项的占用空间。 */
+  var TM_PALETTE = ["#7A2F14", "#8E3A1A", "#A8451F", "#B85A34", "#C4704C", "#CF8763",
+                    "#124E3F", "#16604E", "#1B6E58", "#2A7F68", "#3D9079", "#54A08B"];
+  var TM_HINT = "点击方块下钻 · 点上方路径返回";
+  var tm = { stack: [], chart: null, cache: {}, reqId: 0, tipTimer: null };
+
+  function tmRootPath() {
+    var letter = String((state.result && state.result.drive_letter) || state.drive || "").replace(":", "");
+    return letter ? letter + ":\\" : "";
+  }
+  function tmKey(path) {
+    var p = String(path || "").toLowerCase();
+    if (p.length > 3 && p.charAt(p.length - 1) === "\\") p = p.slice(0, -1);
+    return p;
+  }
+  function tmSetTip(text, isError) {
+    var el = $("#tmTip");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle("tm-tip--error", !!isError);
+    clearTimeout(tm.tipTimer);
+    if (isError) {
+      tm.tipTimer = setTimeout(function () {
+        el.classList.remove("tm-tip--error");
+        el.textContent = TM_HINT;
+      }, 6000);
+    }
+  }
+  function tmSetLoading(on) {
+    var el = $("#tmLoading");
+    if (el) el.classList.toggle("hidden", !on);
+  }
+  function tmCrumbs() {
+    var el = $("#tmCrumbs");
+    if (!el) return;
+    el.innerHTML = tm.stack.map(function (node, i) {
+      var last = i === tm.stack.length - 1;
+      var label = i === 0 ? node.path : node.name;
+      return (i ? '<span class="crumb-sep">›</span>' : "") +
+        '<button type="button" class="crumb' + (last ? " crumb--on" : "") +
+        '" data-i="' + i + '"' + (last ? ' aria-current="page"' : "") + ">" +
+        escapeHtml(label) + "</button>";
+    }).join("");
+  }
+  /* 把后端的一层 children 映射成 treemap 叶子节点。
+     value 必须是数值（GB），否则面积算不出来。 */
+  function tmNodes(payload) {
+    var kids = (payload.children || []).filter(function (c) { return Number(c.size) > 0; });
+    kids.sort(function (a, b) { return (Number(b.size) || 0) - (Number(a.size) || 0); });
+    return kids.map(function (c, i) {
+      return {
+        name: c.name,
+        value: Number(c.size) || 0,
+        path: c.path || null,
+        is_dir: !!c.is_dir,
+        kind: c.kind || (c.is_dir ? "dir" : "files"),
+        itemStyle: { color: TM_PALETTE[i % TM_PALETTE.length] }
+      };
+    });
+  }
+  function tmOption(nodes) {
+    return {
+      tooltip: Object.assign({
+        formatter: function (p) {
+          var d = p.data || {};
+          if (d.kind === "files") {
+            return '<span style="font-family:' + MONO + '">' + escapeHtml(d.name) + "</span><br/>" +
+              fmtGB(p.value) + " GB · 散落文件聚合";
+          }
+          if (d.kind === "remainder") {
+            return '<span style="font-family:' + MONO + '">' + escapeHtml(d.name) + "</span><br/>" +
+              fmtGB(p.value) + " GB · 权限受限或系统占用，未细分";
+          }
+          return '<span style="font-family:' + MONO + '">' + escapeHtml(d.path || d.name) + "</span><br/>" +
+            fmtGB(p.value) + " GB" +
+            (d.is_dir ? '<br/><span style="opacity:.6">点击下钻</span>' : "");
+        }
+      }, tooltipStyle()),
+      series: [{
+        type: "treemap",
+        data: nodes,
+        /* 用自绘面包屑，ECharts 自带的面包屑必须关掉，否则两套导航会打架 */
+        breadcrumb: { show: false },
+        /* nodeClick:false 关掉内置的缩放式下钻，点击由下面的 chart.on("click") 接管 */
+        nodeClick: false,
+        roam: false,
+        left: 0, right: 0, top: 0, bottom: 0,
+        itemStyle: { gapWidth: 2, borderColor: "#fff", borderWidth: 1 },
+        emphasis: { itemStyle: { borderColor: "#111417", borderWidth: 1 } },
+        label: {
+          show: true,
+          color: "#fff",
+          fontSize: 11,
+          lineHeight: 15,
+          overflow: "truncate",
+          formatter: function (p) {
+            var v = Number(p.value) || 0;
+            if (v >= 20) return p.name + "\n" + fmtGB(v) + " GB";
+            if (v >= 1.5) return p.name + "\n" + fmtGB(v);
+            return v >= 0.6 ? p.name : "";
+          }
+        },
+        upperLabel: { show: false },
+        animationDuration: 400,
+        animationDurationUpdate: 320,
+        animationEasingUpdate: "cubicOut"
+      }]
+    };
+  }
+  function ensureTreemapChart() {
+    var el = $("#treemapChart");
+    if (!el) return null;
+    if (!window.echarts) {
+      el.innerHTML = '<div class="chart-empty">图表库未能加载，目录构成暂不可用</div>';
+      return null;
+    }
+    if (tm.chart && !tm.chart.isDisposed() && tm.chart.getDom() === el) return tm.chart;
+
+    var chart = echarts.init(el, null, { renderer: "canvas" });
+    chart.on("click", function (p) {
+      if (!p || p.componentType !== "series") return;
+      var d = p.data || {};
+      if (!d.is_dir || !d.path) {
+        if (d.kind === "files") tmSetTip("散落文件已聚合为一项，无法继续下钻");
+        else if (d.kind === "remainder") tmSetTip("这部分空间因权限或系统占用未能细分");
+        return;
+      }
+      tmEnter(d.path);
+    });
+    tm.chart = chart;
+    chartInstances.set(el, chart);
+    resizeObserver.observe(el);
+    return chart;
+  }
+  function tmApply(payload) {
+    if (!payload) return;
+    var nodes = tmNodes(payload);
+    var chart = ensureTreemapChart();
+    if (!chart) return;
+
+    chart.setOption(tmOption(nodes), { notMerge: true });
+
+    $("#tmMeta").textContent = payload.item_count + " 项 · 合计 " + fmtGB(payload.size) + " GB";
+    var tip = payload.dir_count + " 个目录";
+    if (payload.file_count) tip += " · " + payload.file_count + " 个散落文件";
+    if (payload.cached) tip += " · 缓存命中";
+    if (payload.truncated) tmSetTip(tip + " · 体积过大，统计已截断", true);
+    else tmSetTip(tip + " · 点击方块下钻");
+  }
+  /* 请求一层数据：命中前端缓存直接渲染，否则打后端（后端还有一层缓存） */
+  function tmBrowse(path, onFail) {
+    var cached = tm.cache[tmKey(path)];
+    if (cached) {
+      tmApply(cached);
+      return;
+    }
+    var rid = ++tm.reqId;
+    tmSetLoading(true);
+
+    fetch("/api/browse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: path })
+    })
+      .then(function (res) {
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      })
+      .then(function (r) {
+        if (rid !== tm.reqId) return;           /* 已被更新的请求取代，丢弃结果 */
+        tmSetLoading(false);
+        if (!r.ok || !r.data || r.data.error) {
+          tmFail((r.data && r.data.error) || ("读取 " + path + " 失败"), onFail);
+          return;
+        }
+        tm.cache[tmKey(r.data.path || path)] = r.data;
+        tmApply(r.data);
+      })
+      .catch(function (err) {
+        if (rid !== tm.reqId) return;
+        tmSetLoading(false);
+        tmFail(String(err && err.message ? err.message : err), onFail);
+      });
+  }
+  function tmFail(message, onFail) {
+    tmSetTip(message + "（已保留当前视图）", true);
+    if (window.console && console.warn) console.warn("[treemap] " + message);
+    if (typeof onFail === "function") onFail();
+  }
+  function tmEnter(path) {
+    var entry = { name: baseName(path) || path, path: path };
+    tm.stack.push(entry);
+    tmCrumbs();                                   /* 先反馈，再取数据 */
+    tmBrowse(path, function () {
+      var idx = tm.stack.indexOf(entry);
+      if (idx > 0) { tm.stack.splice(idx, 1); tmCrumbs(); }
+    });
+  }
+  function tmJump(idx) {
+    if (!(idx >= 0) || idx >= tm.stack.length - 1) return;
+    tm.stack = tm.stack.slice(0, idx + 1);
+    tmCrumbs();
+    tmBrowse(tm.stack[idx].path);
+  }
+  /* 首次渲染：优先用 /api/scan 已经带回来的 composition，避免多打一次请求 */
+  function tmReset(seed) {
+    var root = tmRootPath();
+    tm.cache = {};
+    tm.stack = [];
+    tm.reqId += 1;
+    tmSetLoading(false);
+    if (!root) { hide("compositionSection"); return; }
+
+    tm.stack.push({ name: root, path: root });
+
+    if (seed && seed.path && seed.children) {
+      tm.stack[0] = { name: seed.path, path: seed.path };
+      tm.cache[tmKey(seed.path)] = seed;
+      tmCrumbs();
+      tmApply(seed);
+      return;
+    }
+    tmCrumbs();
+    tmBrowse(root);
+  }
+
+  /* ─────────────────── prose ─────────────────── */
+  function inlineMarkup(text) {
+    return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  }
+  function renderProse(text) {
+    if (!text) return '<p>暂无内容。</p>';
+    var lines = String(text).split(/\r?\n/);
+    var html = "", inList = false;
+    function closeList() {
+      if (inList) { html += "</ul>"; inList = false; }
+    }
+    lines.forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) { closeList(); return; }
+      var m;
+      if ((m = line.match(/^#{1,6}\s*(.+)$/))) {
+        closeList();
+        html += '<h4 class="prose__h">' + inlineMarkup(m[1]) + "</h4>";
+        return;
+      }
+      if ((m = line.match(/^[-*·]\s+(.+)$/))) {
+        if (!inList) { html += '<ul class="prose__list">'; inList = true; }
+        html += "<li>" + inlineMarkup(m[1]) + "</li>";
+        return;
+      }
+      if ((m = line.match(/^(\d+)[.、)]\s+(.+)$/))) {
+        if (!inList) { html += '<ul class="prose__list prose__list--num">'; inList = true; }
+        html += '<li><span class="prose__num">' + m[1] + "</span>" + inlineMarkup(m[2]) + "</li>";
+        return;
+      }
+      closeList();
+      html += "<p>" + inlineMarkup(line) + "</p>";
+    });
+    closeList();
+    return html;
+  }
+
+  /* ─────────────────── drives ─────────────────── */
+  function fmtDiskSize(value) {
+    var n = Number(value) || 0;
+    if (n >= 1000) return (n / 1000).toFixed(1) + " TB";
+    return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " GB";
+  }
+  function driveCaption(d) {
+    if (d.is_system) return "系统盘";
+    if (d.label) return d.label;
+    return d.type_label || "数据盘";
+  }
+  function driveOptionText(d) {
+    return d.letter + ": · " + driveCaption(d) + " · 剩余 " + fmtDiskSize(d.free);
+  }
+  function findDrive(letter) {
+    if (!letter) return null;
+    for (var i = 0; i < state.drives.length; i++) {
+      if (state.drives[i].letter === letter) return state.drives[i];
+    }
+    return null;
+  }
+  function readRememberedDrive() {
+    try { return window.localStorage.getItem(DRIVE_KEY); } catch (e) { return null; }
+  }
+  function rememberDrive(letter) {
+    try { window.localStorage.setItem(DRIVE_KEY, letter); } catch (e) { /* 隐私模式下忽略 */ }
+  }
+  function syncDriveChrome(d) {
+    if (!d || !d.letter) {
+      $("#metaDrive").textContent = "—";
+      return;
+    }
+    var letter = d.letter;
+    var percent = typeof d.used_percent === "number" ? d.used_percent : null;
+    $("#metaDrive").textContent = letter + ":";
+    $("#pageTitle").textContent = letter + " 盘体检报告";
+    $("#pageLede").textContent = "扫描 " + letter + " 盘（" + driveCaption(d) +
+      (percent === null ? "" : " · 已用 " + fmtPct(percent) + "%") +
+      "）的容量分布与目录构成，标出可以安全释放的空间。报告只提供建议，不会删除任何文件。";
+    $("#footBrand").textContent = letter + " Disk Diagnostic";
+    $("#reportFileName").textContent = letter + "-disk-report.md";
+    document.title = letter + " 盘体检报告 · 磁盘空间诊断";
+  }
+  function selectDrive(letter, remember) {
+    var d = findDrive(letter);
+    if (!d) return;
+    state.drive = d.letter;
+    syncDriveChrome(d);
+    if (remember) rememberDrive(d.letter);
+  }
+  function loadDrives() {
+    var select = $("#driveSelect");
+    fetch("/api/drives")
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        var drives = (data && data.drives) || [];
+        state.drives = drives;
+        if (!drives.length) {
+          var reason = (data && data.error) || "未检测到可扫描的磁盘";
+          select.innerHTML = '<option value="">没有可用磁盘</option>';
+          select.disabled = true;
+          $("#scanBtn").disabled = true;
+          $("#statusText").textContent = reason;
+          showEmpty("没有可扫描的磁盘", reason + "。请确认磁盘已接入并可访问，然后刷新页面。");
+          return;
+        }
+        var primary = findDrive(readRememberedDrive());
+        if (!primary) {
+          for (var i = 0; i < drives.length; i++) {
+            if (drives[i].is_system) { primary = drives[i]; break; }
+          }
+        }
+        if (!primary) primary = drives[0];
+
+        select.innerHTML = drives.map(function (d) {
+          return '<option value="' + escapeHtml(d.letter) + '">' +
+            escapeHtml(driveOptionText(d)) + "</option>";
+        }).join("");
+        select.value = primary.letter;
+        select.disabled = false;
+        $("#scanBtn").disabled = false;
+        selectDrive(primary.letter, false);
+        restoreSession();
+      })
+      .catch(function (err) {
+        select.innerHTML = '<option value="">检测失败</option>';
+        select.disabled = true;
+        $("#scanBtn").disabled = true;
+        $("#statusText").textContent = "磁盘检测失败";
+        showEmpty("无法获取磁盘列表", String(err && err.message ? err.message : err));
+      });
+  }
+
+  /* ─────────────────── scan lifecycle ─────────────────── */
+  function setLive(on) {
+    var dot = $("#liveDot");
+    if (dot) dot.classList.toggle("dot--live", on);
+  }
+  function tickElapsed() {
+    var sec = Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+    var mm = String(Math.floor(sec / 60)).padStart(2, "0");
+    var ss = String(sec % 60).padStart(2, "0");
+    $("#elapsed").textContent = mm + ":" + ss;
+  }
+
+  /* 切换盘符后，上一块盘的图表必须清掉，否则标题写着 D:、图里是 C: 的数据 */
+  function resetView() {
+    var current = state.result && String(state.result.drive_letter || "").replace(":", "");
+    if (current === state.drive) return;
+
+    disposeCharts();
+    ["overviewSection", "spaceSection", "compositionSection", "targetsSection", "reportSection"]
+      .forEach(hide);
+    hide("progressCard");
+    state.result = null;
+    $("#stamp").textContent = "未扫描";
+    $("#statusText").textContent = "";
+    $("#scanBtn").textContent = "开始扫描";
+    var card = $("#emptyCard");
+    card.classList.remove("hidden");
+    card.querySelector("h2").textContent = "还没有体检数据";
+    card.querySelector("p").textContent = "已选择 " + state.drive +
+      " 盘，点击开始扫描，通常需要 1–3 分钟。";
+  }
+
+  window.startScan = function startScan() {
+    if (state.running) return;
+    if (!state.drive) {
+      showEmpty("请先选择磁盘", "下拉框里没有可用磁盘，请确认磁盘已接入后刷新页面。");
+      return;
+    }
+    state.running = true;
+    state.startedAt = Date.now();
+
+    var btn = $("#scanBtn");
+    var select = $("#driveSelect");
+    btn.disabled = true;
+    select.disabled = true;
+    btn.textContent = "扫描中…";
+    $("#statusText").textContent = "正在读取 " + state.drive + " 盘…";
+    $("#stamp").textContent = "扫描中";
+    $("#emptyCard").classList.add("hidden");
+    $("#progressCard").classList.remove("hidden");
+    $("#progressLog").innerHTML = "";
+    setLive(true);
+
+    tickElapsed();
+    clearInterval(state.tickTimer);
+    state.tickTimer = setInterval(tickElapsed, 1000);
+
+    fetch("/api/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ drive: state.drive })
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (data && data.status === "invalid_drive") {
+          finishWithError(new Error(data.error || ("磁盘 " + state.drive + " 不可访问")), "无法扫描该磁盘");
+          return;
+        }
+        pollStatus();
+      })
+      .catch(function (err) { finishWithError(err); });
+  };
+
+  function pollStatus() {
+    clearTimeout(state.pollTimer);
+    fetch("/api/status")
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        var log = $("#progressLog");
+        var progress = data.progress || [];
+        log.innerHTML = progress.map(function (line) {
+          return "<div>" + escapeHtml(line) + "</div>";
+        }).join("");
+        log.scrollTop = log.scrollHeight;
+
+        if (data.running) {
+          state.pollTimer = setTimeout(pollStatus, 1000);
+          return;
+        }
+        clearInterval(state.tickTimer);
+        setLive(false);
+        $("#progressCard").classList.add("hidden");
+
+        var elapsed = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
+        var btn = $("#scanBtn");
+        var select = $("#driveSelect");
+        btn.disabled = false;
+        btn.textContent = "重新扫描";
+        if (state.drives.length) select.disabled = false;
+
+        if (data.result) {
+          if (data.drive) selectDrive(data.drive.replace(":", ""), true);
+          $("#statusText").textContent = (data.drive || state.drive) + " 扫描完成 · 用时 " + elapsed + "s";
+          renderResult(data.result);
+        } else {
+          $("#statusText").textContent = "扫描失败" + (data.error ? "：" + data.error : "");
+          showEmpty("扫描没有返回数据", data.error || "请检查后台日志后重新扫描。");
+        }
+        state.running = false;
+      })
+      .catch(function (err) { finishWithError(err); });
+  }
+
+  function finishWithError(err, title) {
+    clearInterval(state.tickTimer);
+    setLive(false);
+    $("#progressCard").classList.add("hidden");
+    var btn = $("#scanBtn");
+    var select = $("#driveSelect");
+    btn.disabled = false;
+    btn.textContent = "重新扫描";
+    if (state.drives.length) select.disabled = false;
+    $("#statusText").textContent = "请求失败";
+    showEmpty(title || "无法连接后端服务", String(err && err.message ? err.message : err));
+    state.running = false;
+  }
+
+  function showEmpty(title, detail) {
+    var card = $("#emptyCard");
+    card.classList.remove("hidden");
+    card.querySelector("h2").textContent = title;
+    card.querySelector("p").textContent = detail;
+  }
+
+  /* ─────────────────── render ─────────────────── */
+  function renderResult(result) {
+    state.result = result;
+    disposeCharts();
+
+    var ov = result.overview || { total: 0, used: 0, free: 0, used_percent: 0 };
+    var folders = (result.folders || []).filter(function (f) { return Number(f.size) > 0; });
+    var targets = (result.cleanup_targets || []).filter(function (t) { return Number(t.size) > 0; });
+
+    var used = Number(ov.used) || 0;
+    var total = Number(ov.total) || 0;
+    var free = Number(ov.free) || 0;
+    if (!total) total = used + free;
+
+    /* 自洽校验：total = used + free 必须成立。
+       任意一项解析出错时，以「总容量 + 已使用」为准重算剩余，
+       否则环形图比例、中心百分比、进度条会各说各话。 */
+    if (total > 0 && Math.abs(used + free - total) > Math.max(0.05, total * 0.001)) {
+      if (window.console && console.warn) {
+        console.warn("[disk-report] 容量数据不自洽：total=" + total + " used=" + used +
+          " free=" + ov.free + "，已按 total - used 重算剩余");
+      }
+      free = Math.max(0, total - used);
+    }
+
+    var percent = total ? (used / total) * 100 : (Number(ov.used_percent) || 0);
+    percent = Math.min(100, Math.max(0, percent));
+
+    /* 可释放空间分两档：可安全清理（safe）与需用户确认（confirm/unknown），
+       头条数字只承诺前者，避免把回收站、下载目录也算成"可释放"。 */
+    var cleanAll = targets.reduce(function (sum, t) { return sum + (Number(t.size) || 0); }, 0);
+    var cleanSafe = targets.reduce(function (sum, t) {
+      return sum + (t.status === "safe" ? (Number(t.size) || 0) : 0);
+    }, 0);
+    var cleanTotal = cleanSafe;
+
+    var generatedAt = result.generated_at ? new Date(result.generated_at) : null;
+    var stampSource = (generatedAt && !isNaN(generatedAt.getTime())) ? generatedAt : new Date();
+    var stamp = stampSource.toLocaleString("zh-CN", {
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+    });
+    $("#stamp").textContent = stamp;
+    $("#footStamp").textContent = "Generated " + stamp;
+
+    /* 盘符相关文案一律以实际扫描结果为准 */
+    var scannedLetter = String(result.drive_letter || state.drive || "").replace(":", "");
+    if (scannedLetter) {
+      syncDriveChrome(findDrive(scannedLetter) || {
+        letter: scannedLetter, is_system: false, label: "", type_label: "数据盘",
+        used_percent: percent
+      });
+    }
+    $("#reportFileName").textContent = (scannedLetter || "disk") + "-disk-report.md";
+
+    /* 01 ── capacity */
+    reveal("overviewSection");
+    $("#gaugePct").textContent = fmtPct(percent);
+    $("#ovMeta").textContent = "共 " + folders.length + " 个顶级目录";
+
+    var meters = [
+      { label: "总容量", value: fmtGB(total), unit: "GB", width: 100, color: "#CFCAC1" },
+      { label: "已使用", value: fmtGB(used), unit: "GB", width: percent, color: ACCENT },
+      { label: "剩余", value: fmtGB(free), unit: "GB", width: 100 - percent, color: SAFE },
+      {
+        label: "可清理占比",
+        value: used ? fmtPct((cleanTotal / used) * 100) : "0.0",
+        unit: "%",
+        width: used ? Math.min(100, (cleanTotal / used) * 100) : 0,
+        color: SAFE
+      }
+    ];
+    $("#meters").innerHTML = meters.map(function (m) {
+      return '<div class="meter">' +
+        '<div class="meter__row"><span class="meter__label">' + m.label + "</span>" +
+        '<span class="meter__value">' + m.value + "<small>" + m.unit + "</small></span></div>" +
+        '<div class="track"><div class="track__fill" style="width:' +
+        Math.min(100, Math.max(0, m.width)).toFixed(2) + "%;background:" + m.color + '"></div></div>' +
+        "</div>";
+    }).join("");
+
+    $("#cleanTotal").innerHTML = fmtGB(cleanTotal) + "<small>GB</small>";
+    var biggest = targets.reduce(function (best, t) {
+      if (t.status !== "safe") return best;
+      return (Number(t.size) || 0) > (Number(best.size) || 0) ? t : best;
+    }, { size: 0, path: "" });
+    if (cleanSafe > 0) {
+      $("#cleanNote").innerHTML = '<span class="pill">可安全清理</span><div style="margin-top:8px">最大单项 ' +
+        escapeHtml(tailPath(biggest.path, 2)) + " " + fmtGB(biggest.size) + " GB · 共 " +
+        targets.length + " 个目录" +
+        (cleanAll > cleanSafe ? "，另有 " + fmtGB(cleanAll - cleanSafe) + " GB 需确认" : "") + "</div>";
+    } else if (cleanAll > 0) {
+      $("#cleanNote").innerHTML = '<span class="pill" style="background:#FBF0E3;color:#8A531A">需逐项确认</span>' +
+        '<div style="margin-top:8px">共 ' + fmtGB(cleanAll) + " GB 位于回收站、下载等需要你判断的位置</div>";
+    } else {
+      $("#cleanNote").innerHTML = "本次扫描未发现超过 50 MB 的缓存目录";
+    }
+
+    /* 02 ── distribution */
+    reveal("spaceSection");
+    $("#targetHint").textContent = targets.length + " 项";
+
+    var folderHeight = Math.max(180, Math.min(folders.length, FOLDER_CHART_LIMIT + 1) * 36 + 56);
+    var targetHeight = Math.max(180, Math.min(targets.length, FOLDER_CHART_LIMIT + 1) * 36 + 56);
+    var chartHeight = Math.max(folderHeight, targetHeight);
+    var folderEl = $("#folderBarChart");
+    var targetEl = $("#targetBarChart");
+    folderEl.style.height = chartHeight + "px";
+    targetEl.style.height = chartHeight + "px";
+
+    /* 顶级目录可能多达几十个，图表只画前 N 个，其余聚合成一项，
+       否则柱状图会把页面撑到几千像素高。 */
+    var descFolders = folders.slice().sort(function (a, b) { return b.size - a.size; });
+    var shownFolders = descFolders.slice(0, FOLDER_CHART_LIMIT);
+    var restFolders = descFolders.slice(FOLDER_CHART_LIMIT);
+    var restSum = restFolders.reduce(function (sum, f) { return sum + (Number(f.size) || 0); }, 0);
+
+    var folderItems = shownFolders.map(function (f) {
+      return { name: stripDrive(f.name), value: f.size };
+    });
+    if (restFolders.length && restSum > 0) {
+      folderItems.push({ name: "其余 " + restFolders.length + " 项", value: restSum });
+    }
+    folderItems.reverse();  /* ECharts 类目轴自下而上，反转后最大的在最上方 */
+
+    $("#folderHint").textContent = restFolders.length
+      ? folders.length + " 项 · 图示前 " + shownFolders.length
+      : folders.length + " 项";
+
+    var targetItems = targets.slice()
+      .sort(function (a, b) { return a.size - b.size; })
+      .map(function (t) { return { name: baseName(t.path), value: t.size }; });
+
+    /* 03 ── composition：可下钻的目录浏览器。
+       首屏数据直接复用扫描结果里的 composition（就是 browse_dir 扫出来的那一层），
+       后续点击才走 /api/browse，保证首屏和下级的数据结构完全一致。 */
+    if (result.composition && (result.composition.children || []).length) {
+      reveal("compositionSection");
+      tmReset(result.composition);
+    } else {
+      hide("compositionSection");
+    }
+
+    /* 04 ── targets table */
+    reveal("targetsSection");
+    $("#targetMeta").textContent = targets.length + " 项 · 合计 " + fmtGB(cleanAll) + " GB";
+    var maxTarget = targets.reduce(function (m, t) { return Math.max(m, Number(t.size) || 0); }, 0.01);
+
+    $("#targetsTable").innerHTML = targets.map(function (t, i) {
+      var width = ((Number(t.size) || 0) / maxTarget) * 100;
+      var meta = STATUS_META[t.status] || STATUS_META.unknown;
+      return "<tr>" +
+        '<td class="idx">' + String(i + 1).padStart(2, "0") + "</td>" +
+        '<td class="path"><span class="path__name">' + escapeHtml(baseName(t.path)) + "</span>" +
+        '<span class="path__full">' + escapeHtml(t.path) + "</span></td>" +
+        '<td class="size"><span class="size__val">' + escapeHtml(t.size_str || fmtGB(t.size) + " GB") + "</span>" +
+        '<div class="size__bar"><i style="width:' + width.toFixed(1) + '%"></i></div></td>' +
+        '<td class="state"><span class="badge' + meta.cls + '">' + meta.text + "</span></td>" +
+        "</tr>";
+    }).join("");
+
+    $("#sumClean").textContent = fmtGB(cleanAll) + " GB";
+    $("#sumCount").textContent = "共 " + targets.length + " 个目录" +
+      (cleanAll > cleanSafe ? "，其中可直接清理 " + fmtGB(cleanSafe) + " GB" : "");
+
+    var advice = result.classify_text || "";
+    $("#adviceProse").innerHTML = advice ? renderProse(advice) : "";
+
+    /* 05 ── report */
+    reveal("reportSection");
+    var reportText = result.report || "";
+    $("#reportProse").innerHTML = renderProse(reportText);
+    var reportLines = reportText ? reportText.split(/\r?\n/).length : 0;
+    $("#reportMeta").textContent = reportLines
+      ? reportLines + " 行 · " + (reportText.length / 1024).toFixed(1) + " KB · 纯文本"
+      : "无内容";
+
+    /* charts after layout settles */
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        mountChart($("#gaugeChart"), gaugeOption(used, free));
+        if (folderItems.length) {
+          mountChart(folderEl, horizontalBarOption(folderItems, {
+            from: "#E2CFC4", to: ACCENT, total: total
+          }));
+        } else {
+          folderEl.className = "chart";
+          folderEl.innerHTML = '<div class="chart-empty">未获取到目录数据</div>';
+        }
+        if (targetItems.length) {
+          mountChart(targetEl, horizontalBarOption(targetItems, {
+            from: "#C6DBD1", to: SAFE, total: total
+          }));
+        } else {
+          targetEl.className = "chart";
+          targetEl.innerHTML = '<div class="chart-empty">未发现需要清理的大目录</div>';
+        }
+        /* treemap 由 tmApply 自己管理实例，这里不再重复挂载：
+           下钻时只更新 series，不销毁图表，才能保住过渡动画 */
+      });
+    });
+  }
+
+  /* ─────────────────── copy ─────────────────── */
+  $("#copyBtn").addEventListener("click", function () {
+    if (!state.result || !state.result.report) return;
+    var btn = this;
+    var done = function () {
+      btn.textContent = "已复制";
+      setTimeout(function () { btn.textContent = "复制文本"; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(state.result.report).then(done, function () {});
+    }
+  });
+  /* 页面刷新后接管上一次的结果 / 正在进行的扫描，避免报告凭空消失 */
+  function restoreSession() {
+    fetch("/api/status")
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!state.drives.length) return;
+
+        if (data.running) {
+          var runningLetter = String(data.drive || state.drive || "").replace(":", "");
+          if (runningLetter) {
+            var rd = findDrive(runningLetter);
+            if (rd) { state.drive = rd.letter; $("#driveSelect").value = rd.letter; syncDriveChrome(rd); }
+          }
+          state.running = true;
+          state.startedAt = Date.now();
+          $("#scanBtn").disabled = true;
+          $("#scanBtn").textContent = "扫描中…";
+          $("#driveSelect").disabled = true;
+          $("#emptyCard").classList.add("hidden");
+          $("#progressCard").classList.remove("hidden");
+          $("#statusText").textContent = "正在读取 " + (data.drive || state.drive) + "…";
+          $("#stamp").textContent = "扫描中";
+          setLive(true);
+          state.tickTimer = setInterval(tickElapsed, 1000);
+          pollStatus();
+          return;
+        }
+
+        if (data.result && data.drive) {
+          var letter = String(data.drive).replace(":", "");
+          var d = findDrive(letter);
+          if (d) {
+            state.drive = d.letter;
+            $("#driveSelect").value = d.letter;
+            syncDriveChrome(d);
+          }
+          $("#statusText").textContent = data.drive + " 上次扫描结果";
+          $("#scanBtn").textContent = "重新扫描";
+          $("#emptyCard").classList.add("hidden");
+          renderResult(data.result);
+        }
+      })
+      .catch(function () { /* 首次加载失败时静默，磁盘列表请求已经报过错 */ });
+  }
+
+  /* ─────────────────── init ─────────────────── */
+  /* 面包屑：点哪一段就截断路径栈回到那一层，数据优先命中前端缓存 */
+  $("#tmCrumbs").addEventListener("click", function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("button.crumb") : null;
+    if (!btn) return;
+    tmJump(Number(btn.getAttribute("data-i")));
+  });
+  $("#driveSelect").addEventListener("change", function () {
+    if (state.running) return;
+    selectDrive(this.value, true);
+    resetView();
+  });
+  loadDrives();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# 环境变量与密钥（绝对不能传！）
+.env
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# PyInstaller 打包产物（体积太大，不需要传）
+build/
+dist/
+*.spec
+
+# 虚拟环境
+.venv/
+venv/
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
