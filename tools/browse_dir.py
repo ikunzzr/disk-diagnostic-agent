@@ -99,6 +99,35 @@ def cache_info():
         return {"entries": len(dir_cache), "hints": len(_hints), "flights": len(_flights)}
 
 
+def invalidate(path):
+    """某个目录被删除后调用：清掉它自己、它的整棵子树，以及所有祖先。
+
+    祖先必须一起失效 —— 否则上级 treemap 仍然按删除前的体积显示，
+    用户会看到「明明删了 2 GB，图上的父目录一点没变」。
+    """
+    root = _norm(path)
+    key = root.lower()
+    prefix = key.rstrip("\\") + "\\"
+
+    with _lock:
+        for k in [k for k in dir_cache if k == key or k.startswith(prefix)]:
+            dir_cache.pop(k, None)
+        for k in [k for k in _hints if k == key or k.startswith(prefix)]:
+            _hints.pop(k, None)
+
+        parent = ntpath.dirname(root.rstrip("\\"))
+        while parent and len(parent) >= 2 and parent[1] == ":":
+            pk = parent.lower()
+            dir_cache.pop(pk, None)
+            _hints.pop(pk, None)
+            nxt = ntpath.dirname(parent)
+            if not nxt or nxt == parent or len(parent) <= 3:
+                break
+            parent = nxt
+
+    return root
+
+
 def prewarm(paths, timeout=6.0, max_entries=200_000):
     """后台预热：把「最可能被点开的几个目录」先算好。
 

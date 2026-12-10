@@ -1,6 +1,7 @@
 import ntpath
 import os
 import re
+import shutil
 import sys
 import threading
 
@@ -10,14 +11,18 @@ from llm_client import HelloAgentsLLM
 from tool_executor import ToolExecutor
 from react_agent import ReActAgent
 
-from tools.common import drive_of, normalize_root
+from tools.common import drive_of, format_size, normalize_root
 from tools.list_drives import list_drives
 from tools.disk_overview import disk_overview
 from tools.categorize_folders import categorize_folders
 from tools.scan_targets import scan_targets
 from tools.analyze_file import analyze_file
 from tools.classify_cleanup import classify_cleanup
-from tools.browse_dir import browse_dir, clear_cache as clear_browse_cache, prewarm
+from tools.browse_dir import (
+    browse_dir, clear_cache as clear_browse_cache, invalidate as invalidate_browse_cache,
+    prewarm,
+)
+from tools.delete_dir import check_deletable, delete_path
 
 # ==========================================
 # 核心修改点 1：动态获取模板路径，兼容打包后的环境
@@ -32,10 +37,16 @@ else:
 
 MAX_PROGRESS_LINES = 400
 
+GB = 1024 ** 3
+
 BROWSE_TIMEOUT = 15.0
 BROWSE_MAX_ENTRIES = 1_000_000
 PREWARM_TOP_N = 3
 PREWARM_TIMEOUT = BROWSE_TIMEOUT
+
+# 单次删除的时间上限：到点就停，返回已删部分并标 partial。
+# 缓存目录删一半没有任何副作用，用户重试一次即可。
+DELETE_TIMEOUT = 180.0
 
 scan_state = {
     "running": False,
@@ -213,6 +224,139 @@ def api_status():
         "progress": scan_state["progress"],
         "result": scan_state["result"],
         "error": scan_state["error"],
+    })
+
+
+# ============================================================
+# 删除：只删「本次扫描自己提议过的目录」
+# ============================================================
+def _apply_deletion(result, path, freed_bytes):
+    """删除成功后同步内存里的扫描结果。
+
+    不同步的话，页面刷新一下就会看到刚删掉的目录又回来了 ——
+    因为 /api/status 返回的还是扫描那一刻的快照。
+    """
+    lowered = path.lower().rstrip("\\")
+
+    result["cleanup_targets"] = [
+        t for t in result.get("cleanup_targets") or []
+        if t["path"].lower().rstrip("\\") != lowered
+    ]
+
+    # 概览直接重读磁盘（毫秒级），比按删除量倒推准确
+    root = result.get("drive") or ""
+    try:
+        total, used, free = shutil.disk_usage(root)
+        result["overview"] = {
+            "total": round(total / GB, 1),
+            "used": round(used / GB, 1),
+            "free": round(free / GB, 1),
+            "used_percent": round(used / total * 100, 1) if total else 0,
+        }
+    except OSError:
+        pass
+
+    # 目录构成与顶级目录：凡是「被删的东西在它下面」的节点都要扣减
+    freed_gb = freed_bytes / GB
+    composition = result.get("composition") or {}
+    changed = False
+    for child in composition.get("children") or []:
+        cpath = (child.get("path") or "").lower()
+        if not cpath:
+            continue
+        if cpath == lowered or lowered.startswith(cpath.rstrip("\\") + "\\"):
+            child["size"] = max(0.0, round(float(child.get("size") or 0) - freed_gb, 4))
+            child["size_str"] = format_size(child["size"] * GB)
+            changed = True
+
+    if changed:
+        composition["size"] = round(
+            sum(float(c.get("size") or 0) for c in composition.get("children") or []), 4)
+        composition["size_str"] = format_size(composition["size"] * GB)
+
+    for folder in result.get("folders") or []:
+        fpath = (folder.get("name") or "").lower()
+        if fpath == lowered or lowered.startswith(fpath.rstrip("\\") + "\\"):
+            folder["size"] = max(0.0, round(float(folder.get("size") or 0) - freed_gb, 4))
+
+
+def _rebuild_derived(result):
+    """清理目标变了，分类文本与报告必须跟着重算，否则页面上下自相矛盾。"""
+    targets = result.get("cleanup_targets") or []
+    root = result.get("drive") or ""
+    paths = "\n".join(t["path"] for t in targets)
+
+    result["classify_text"] = (classify_cleanup(paths) if paths
+                               else f"{root} 上未发现需要清理的大目录。")
+    result["report"] = ReActAgent()._build_report(
+        result.get("overview") or {"total": 0, "used": 0, "free": 0, "used_percent": 0},
+        result.get("folders") or [],
+        targets,
+        result["classify_text"],
+        root,
+    )
+
+
+@app.route("/api/delete", methods=["POST"])
+def api_delete():
+    """删除一条清理建议里的目录。
+
+    前端弹窗只是「人的确认」，这里还要再做一遍机器校验：confirm 标记、
+    路径归属、风险等级、是否在本次建议清单内。任何一条不过就不动手。
+    """
+    payload = request.get_json(silent=True) or {}
+
+    if payload.get("confirm") is not True:
+        return jsonify({"ok": False, "error": "缺少确认标记，未执行任何删除"}), 400
+    if scan_state["running"]:
+        return jsonify({"ok": False, "error": "扫描正在进行，请等扫描结束后再删除"}), 409
+
+    result = scan_state.get("result")
+    if not result:
+        return jsonify({"ok": False, "error": "还没有扫描结果，无法确定可删除的目录"}), 409
+
+    path, error = _resolve_browse_path(payload.get("path"))
+    if error:
+        body, code = error
+        body["ok"] = False
+        return jsonify(body), code
+
+    targets = {
+        t["path"].lower().rstrip("\\"): t
+        for t in result.get("cleanup_targets") or []
+    }
+    target = targets.get(path.lower().rstrip("\\"))
+    if target is None:
+        return jsonify({
+            "ok": False,
+            "error": "该路径不在本次扫描的清理建议里，拒绝删除",
+            "path": path,
+        }), 403
+
+    ok, code, message = check_deletable(path, allowed_paths=set(targets))
+    if not ok:
+        return jsonify({
+            "ok": False, "error": message, "code": code, "path": path,
+        }), (404 if code == "missing" else 403)
+
+    deleted = delete_path(path, timeout=DELETE_TIMEOUT)
+
+    # 目录内容已经变了：它自己、子树、所有祖先的下钻缓存全部作废
+    invalidate_browse_cache(path)
+
+    if deleted["freed_bytes"] > 0 or deleted["ok"]:
+        _apply_deletion(result, path, deleted["freed_bytes"])
+        _rebuild_derived(result)
+
+    deleted["target_status"] = target.get("status")
+    deleted["target_size_gb"] = target.get("size")
+
+    return jsonify({
+        "ok": deleted["ok"],
+        "deleted": deleted,
+        "freed_bytes": deleted["freed_bytes"],
+        "freed_str": deleted["freed_str"],
+        "result": result,
     })
 
 

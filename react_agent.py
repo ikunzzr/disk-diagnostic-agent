@@ -351,8 +351,8 @@ class ReActAgent:
         lines.append("")
 
         lines.append("## 四、安全声明")
-        lines.append("本报告仅提供清理建议，不会自动执行任何删除操作。")
-        lines.append("所有删除操作需由用户手动确认。")
+        lines.append("本报告仅提供清理建议，程序不会自动删除任何文件。")
+        lines.append("页面上的删除操作必须由用户逐项确认后才会执行，且仅限本报告列出的目录。")
 
         return "\n".join(lines)
 

@@ -231,11 +231,77 @@ td.state{width:110px}
 .badge--danger::before{background:#B44A2C}
 .badge--unknown{background:#F2F0EB;color:var(--ink-2)}
 .badge--unknown::before{background:var(--ink-3)}
+td.ops{width:96px;text-align:right;white-space:nowrap}
+.del-btn{
+  appearance:none;-webkit-appearance:none;height:30px;padding:0 14px;border-radius:999px;
+  border:1px solid #E3C6BB;background:#fff;color:#9C3B22;
+  font-family:inherit;font-size:12px;font-weight:600;letter-spacing:.02em;cursor:pointer;
+  transition:background .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease),transform .16s var(--ease);
+}
+.del-btn:hover{background:#F9E7E2;border-color:#C98A76;transform:translateY(-1px)}
+.del-btn:active{transform:translateY(0)}
+.del-btn:focus-visible{outline:2px solid #B44A2C;outline-offset:2px}
+.del-btn:disabled{background:#F4F2EE;border-color:var(--line);color:var(--ink-3);cursor:not-allowed;transform:none}
+.del-btn--warn{color:#8A531A;border-color:#E6D2B4}
+.del-btn--warn:hover{background:#FBF0E3;border-color:#C79B5C}
+.del-btn[data-busy="1"]{opacity:.6;cursor:progress}
 .table-foot{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;
   margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
 .table-foot .sum{font-size:13px;color:var(--ink-2)}
 .table-foot .sum b{font-family:var(--mono);font-size:17px;color:var(--accent-ink);font-weight:500;letter-spacing:-.02em}
 .table-foot .note{font-family:var(--mono);font-size:11px;color:var(--ink-3);letter-spacing:.04em}
+
+/* ────────────────────────── modal ────────────────────────── */
+.modal-mask{
+  position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+  padding:24px;background:rgba(17,20,23,.42);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+  animation:mask-in .16s var(--ease);
+}
+.modal{
+  width:min(520px,100%);max-height:calc(100vh - 48px);overflow:auto;
+  background:var(--card);border-radius:var(--r-lg);padding:28px 28px 24px;
+  box-shadow:0 32px 90px -34px rgba(17,20,23,.55),0 2px 6px rgba(17,20,23,.08);
+  animation:modal-in .2s var(--ease);
+}
+@keyframes mask-in{from{opacity:0}to{opacity:1}}
+@keyframes modal-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.modal__eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+.modal__eyebrow--danger{color:#9C3B22}
+.modal h3{margin:8px 0 0;font-size:19px;font-weight:650;letter-spacing:-.01em;line-height:1.4}
+.modal__lead{margin:10px 0 0;font-size:13.5px;line-height:1.75;color:var(--ink-2)}
+.modal__target{
+  margin:18px 0 0;padding:14px 16px;border-radius:var(--r-md);
+  background:#FBFAF7;border:1px solid var(--line);
+}
+.modal__target b{display:block;font-size:14px;font-weight:600;color:var(--ink);word-break:break-all}
+.modal__target span{display:block;margin-top:4px;font-family:var(--mono);font-size:11.5px;line-height:1.55;
+  color:var(--ink-3);word-break:break-all}
+.modal__facts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 0}
+.modal__facts .fact{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--ink-2);
+  padding:4px 10px;border-radius:999px;background:#F4F2EE}
+.modal__facts .fact b{font-weight:600;color:var(--ink)}
+.modal__warn{
+  margin:16px 0 0;padding:12px 14px;border-radius:var(--r-md);
+  background:#FDF4F1;border:1px solid #F0D6CC;color:#8A3A22;
+  font-size:12.5px;line-height:1.7;
+}
+.modal__warn b{font-weight:650}
+.modal__warn--soft{background:#FBF6EC;border-color:#EBDCC0;color:#7C5A20}
+.modal__actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}
+.btn--danger{background:#B44A2C;border-color:#B44A2C;color:#fff}
+.btn--danger:hover{background:#9C3B22;border-color:#9C3B22;box-shadow:0 10px 22px -12px rgba(156,59,34,.6)}
+.btn--danger:disabled{background:#D8B7AC;border-color:#D8B7AC;color:#fff}
+.modal__list{display:grid;gap:8px;margin:16px 0 0;padding:0;list-style:none}
+.modal__list li{display:flex;align-items:baseline;gap:10px;padding:10px 12px;border-radius:10px;
+  background:#FBFAF7;border:1px solid var(--line);font-size:12.5px;line-height:1.6}
+.modal__list .ok{color:var(--safe);font-family:var(--mono);font-size:11px;flex:none}
+.modal__list .path{min-width:0;word-break:break-all;color:var(--ink-2);font-family:var(--mono);font-size:11.5px}
+.modal__list .sz{font-family:var(--mono);font-size:11.5px;color:var(--ink);flex:none;margin-left:auto}
+.modal__stat{margin:18px 0 0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.modal__stat b{font-family:var(--mono);font-size:30px;font-weight:500;letter-spacing:-.03em;color:var(--safe-ink)}
+.modal__stat b small{font-size:13px;margin-left:3px;color:var(--ink-2)}
+.modal__stat span{font-size:12.5px;color:var(--ink-3)}
 
 /* ────────────────────────── prose ────────────────────────── */
 .prose{margin-top:26px;padding-top:24px;border-top:1px solid var(--line);max-width:88ch}
@@ -463,6 +529,7 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
               <th>路径</th>
               <th>大小</th>
               <th>状态</th>
+              <th class="ops">操作</th>
             </tr>
           </thead>
           <tbody id="targetsTable"></tbody>
@@ -470,7 +537,7 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
       </div>
       <div class="table-foot">
         <div class="sum">合计可清理 <b id="sumClean">–</b> <span id="sumCount"></span></div>
-        <div class="note">建议仅供参考 · 手动确认后再删除</div>
+        <div class="note">删除前二次确认 · 仅限本表列出的目录</div>
       </div>
       <div class="prose" id="adviceProse"></div>
     </div>
@@ -504,6 +571,54 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
     <span id="footStamp">—</span>
   </footer>
 </main>
+
+<!-- ══════════ 确认删除 ══════════ -->
+<div class="modal-mask hidden" id="delMask" role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delTitle" aria-describedby="delLead">
+    <div class="modal__eyebrow modal__eyebrow--danger">Confirm Delete</div>
+    <h3 id="delTitle">确认删除这个目录？</h3>
+    <p class="modal__lead" id="delLead">删除后目录内的文件会被永久移除，不会进入回收站，也无法通过本程序恢复。</p>
+
+    <div class="modal__target">
+      <b id="delName">—</b>
+      <span id="delPath">—</span>
+    </div>
+
+    <div class="modal__facts">
+      <span class="fact">占用 <b id="delSize">—</b></span>
+      <span class="fact" id="delBadgeWrap">风险 <b id="delBadge">—</b></span>
+    </div>
+
+    <div class="modal__warn" id="delWarn">—</div>
+
+    <div class="modal__actions">
+      <button class="btn btn--ghost btn--sm" type="button" id="delCancel">取消</button>
+      <button class="btn btn--danger btn--sm" type="button" id="delOk">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 删除结果 ══════════ -->
+<div class="modal-mask hidden" id="resMask" role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+    <div class="modal__eyebrow" id="resEyebrow">Delete Result</div>
+    <h3 id="resTitle">删除完成</h3>
+    <p class="modal__lead" id="resLead">—</p>
+
+    <div class="modal__stat">
+      <b id="resFreed">0<small>B</small></b>
+      <span id="resDetail">—</span>
+    </div>
+
+    <ul class="modal__list" id="resList"></ul>
+
+    <div class="modal__warn modal__warn--soft hidden" id="resWarn"></div>
+
+    <div class="modal__actions">
+      <button class="btn btn--sm" type="button" id="resClose">知道了</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -1084,6 +1199,7 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
     }
     state.running = true;
     state.startedAt = Date.now();
+    deletedLog = [];   /* 换一次扫描就是新的一轮，会话累计从零开始 */
 
     var btn = $("#scanBtn");
     var select = $("#driveSelect");
@@ -1328,6 +1444,13 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
     $("#targetsTable").innerHTML = targets.map(function (t, i) {
       var width = ((Number(t.size) || 0) / maxTarget) * 100;
       var meta = STATUS_META[t.status] || STATUS_META.unknown;
+      /* 只有 safe / confirm 两档给可点的删除按钮，其余渲染成受保护状态：
+         后端也会再判一次，这里只是不让用户白点。 */
+      var canDelete = t.status === "safe" || t.status === "confirm";
+      var btnCls = "del-btn" + (t.status === "confirm" ? " del-btn--warn" : "");
+      var btn = canDelete
+        ? '<button class="' + btnCls + '" type="button" data-idx="' + i + '">删除</button>'
+        : '<button class="del-btn" type="button" disabled title="系统目录，程序已禁止删除">受保护</button>';
       return "<tr>" +
         '<td class="idx">' + String(i + 1).padStart(2, "0") + "</td>" +
         '<td class="path"><span class="path__name">' + escapeHtml(baseName(t.path)) + "</span>" +
@@ -1335,6 +1458,7 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
         '<td class="size"><span class="size__val">' + escapeHtml(t.size_str || fmtGB(t.size) + " GB") + "</span>" +
         '<div class="size__bar"><i style="width:' + width.toFixed(1) + '%"></i></div></td>' +
         '<td class="state"><span class="badge' + meta.cls + '">' + meta.text + "</span></td>" +
+        '<td class="ops">' + btn + "</td>" +
         "</tr>";
     }).join("");
 
@@ -1436,6 +1560,190 @@ footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
       })
       .catch(function () { /* 首次加载失败时静默，磁盘列表请求已经报过错 */ });
   }
+
+  /* ─────────────────── delete ─────────────────── */
+  var del = { path: null, target: null, busy: false, opener: null };
+  var deletedLog = [];   // 本次会话删过的条目，结果弹窗里累计展示
+
+  function fmtBytes(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + " GB";
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+    return n + " B";
+  }
+
+  function lockScroll(on) {
+    document.body.style.overflow = on ? "hidden" : "";
+  }
+
+  function openDeleteConfirm(target, opener) {
+    del.path = target.path;
+    del.target = target;
+    del.opener = opener || null;
+
+    var meta = STATUS_META[target.status] || STATUS_META.unknown;
+    var risky = target.status === "confirm";
+
+    $("#delName").textContent = baseName(target.path);
+    $("#delPath").textContent = target.path;
+    $("#delSize").textContent = target.size_str || fmtGB(target.size) + " GB";
+    $("#delBadge").textContent = meta.text;
+    $("#delWarn").textContent = (target.status_desc || "该目录被判定为可清理") +
+      (risky ? " · 这一项风险较高，删除后相关功能可能需要重新生成数据。" : "");
+    $("#delWarn").className = "modal__warn" + (risky ? " modal__warn--soft" : "");
+
+    var okBtn = $("#delOk");
+    okBtn.textContent = risky ? "仍要删除" : "确认删除";
+    okBtn.disabled = false;
+    $("#delCancel").disabled = false;
+
+    $("#delMask").classList.remove("hidden");
+    lockScroll(true);
+    setTimeout(function () { $("#delCancel").focus(); }, 30);
+  }
+
+  function closeDeleteConfirm() {
+    $("#delMask").classList.add("hidden");
+    lockScroll(false);
+    if (del.opener && document.contains(del.opener)) del.opener.focus();
+    del.busy = false;
+    del.opener = null;
+    $("#delOk").disabled = false;
+    $("#delCancel").disabled = false;
+    $("#delOk").textContent = "确认删除";
+  }
+
+  function doDelete() {
+    if (del.busy || !del.path) return;
+    del.busy = true;
+
+    var path = del.path;
+    var okBtn = $("#delOk");
+    okBtn.disabled = true;
+    $("#delCancel").disabled = true;
+    okBtn.textContent = "正在删除…";
+
+    fetch("/api/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: path, confirm: true })
+    })
+      .then(function (res) {
+        return res.text().then(function (text) {
+          var data;
+          try { data = JSON.parse(text); } catch (e) { data = { error: text.slice(0, 200) || ("HTTP " + res.status) }; }
+          return { code: res.status, data: data };
+        });
+      })
+      .then(function (out) {
+        var data = out.data || {};
+        var d = data.deleted;
+        closeDeleteConfirm();
+
+        if (d && (d.ok || d.freed_bytes > 0)) {
+          deletedLog.push({
+            path: d.path, freed: d.freed_bytes, items: d.items,
+            files: d.files, dirs: d.dirs, partial: d.partial
+          });
+          if (data.result) {
+            state.result = data.result;
+            renderResult(state.result);
+          }
+          showDeleteResult(data);
+          return;
+        }
+        showDeleteFailure(path, data.error || ("接口返回 HTTP " + out.code));
+      })
+      .catch(function (err) {
+        closeDeleteConfirm();
+        showDeleteFailure(path, String(err && err.message ? err.message : err));
+      });
+  }
+
+  function showDeleteResult(data) {
+    var d = data.deleted;
+    var totalFreed = deletedLog.reduce(function (sum, item) { return sum + (item.freed || 0); }, 0);
+
+    $("#resEyebrow").textContent = "Delete Result";
+    $("#resEyebrow").className = "modal__eyebrow";
+    $("#resTitle").textContent = d.partial ? "已删除，但未清空" : "删除完成";
+    $("#resLead").textContent = "已从 " + state.drive + " 盘移除 " + d.name +
+      (d.partial ? "，其中有文件正被占用，目录仍然存在。" : "。");
+
+    var freed = fmtBytes(d.freed_bytes).split(" ");
+    $("#resFreed").innerHTML = freed[0] + "<small>" + (freed[1] || "B") + "</small>";
+    $("#resDetail").textContent = "清理 " + d.files + " 个文件 · " + d.dirs + " 个文件夹" +
+      (deletedLog.length > 1 ? " · 本次会话累计 " + fmtBytes(totalFreed) : "");
+
+    $("#resList").innerHTML = deletedLog.map(function (item) {
+      return '<li><span class="ok">' + (item.partial ? "部分" : "已删除") + "</span>" +
+        '<span class="path">' + escapeHtml(item.path) + "</span>" +
+        '<span class="sz">' + fmtBytes(item.freed) + "</span></li>";
+    }).join("");
+
+    var warn = $("#resWarn");
+    if (d.error_count) {
+      warn.classList.remove("hidden");
+      warn.innerHTML = "<b>有 " + d.error_count + " 项未能删除</b>，通常是文件正被程序占用或需要管理员权限。可关闭相关程序后重试。<br>" +
+        d.errors.slice(0, 3).map(function (line) { return escapeHtml(line); }).join("<br>");
+    } else {
+      warn.classList.add("hidden");
+      warn.innerHTML = "";
+    }
+
+    $("#resMask").classList.remove("hidden");
+    lockScroll(true);
+    setTimeout(function () { $("#resClose").focus(); }, 30);
+  }
+
+  function showDeleteFailure(path, reason) {
+    $("#resEyebrow").textContent = "Delete Failed";
+    $("#resEyebrow").className = "modal__eyebrow modal__eyebrow--danger";
+    $("#resTitle").textContent = "删除未执行";
+    $("#resLead").textContent = "没有删除任何文件，磁盘上的数据保持原样。";
+    $("#resFreed").innerHTML = "0<small>B</small>";
+    $("#resDetail").textContent = "目标：" + baseName(path);
+    $("#resList").innerHTML = '<li><span class="ok" style="color:#9C3B22">已拒绝</span>' +
+      '<span class="path">' + escapeHtml(path) + "</span></li>";
+
+    var warn = $("#resWarn");
+    warn.classList.remove("hidden");
+    warn.innerHTML = "<b>原因</b><br>" + escapeHtml(reason || "未知错误");
+
+    $("#resMask").classList.remove("hidden");
+    lockScroll(true);
+    setTimeout(function () { $("#resClose").focus(); }, 30);
+  }
+
+  function closeResult() {
+    $("#resMask").classList.add("hidden");
+    lockScroll(false);
+  }
+
+  $("#targetsTable").addEventListener("click", function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("button.del-btn") : null;
+    if (!btn || btn.disabled) return;
+    var idx = Number(btn.getAttribute("data-idx"));
+    var list = (state.result && state.result.cleanup_targets) || [];
+    var target = list[idx];
+    if (target) openDeleteConfirm(target, btn);
+  });
+
+  $("#delCancel").addEventListener("click", closeDeleteConfirm);
+  $("#delOk").addEventListener("click", doDelete);
+  $("#resClose").addEventListener("click", closeResult);
+  $("#delMask").addEventListener("click", function (e) {
+    if (e.target === this && !del.busy) closeDeleteConfirm();
+  });
+  $("#resMask").addEventListener("click", function (e) {
+    if (e.target === this) closeResult();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!$("#resMask").classList.contains("hidden")) closeResult();
+    else if (!$("#delMask").classList.contains("hidden") && !del.busy) closeDeleteConfirm();
+  });
 
   /* ─────────────────── init ─────────────────── */
   /* 面包屑：点哪一段就截断路径栈回到那一层，数据优先命中前端缓存 */
